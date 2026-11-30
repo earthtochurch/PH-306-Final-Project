@@ -1,24 +1,164 @@
-"""Test the NBA basketball physics engine."""
+"""Simulate and visualize a three-dimensional basketball shot."""
 
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
+from scipy.integrate import solve_ivp
 
-from physics import equations
+from physics import GRAVITY, equations
 
-# Initial basketball state
-initial_state = np.array([
-    0.0,   # x position (m)
-    0.0,   # y position (m)
-    2.0,   # z position (m)
-    3.0,   # x velocity (m/s)
-    6.0,   # y velocity (m/s)
-    7.0,   # z velocity (m/s)
-])
 
-# Calculate the derivatives at t = 0 seconds
-derivatives = equations(0.0, initial_state)
+def main() -> None:
+    """Calculate, validate, and plot a basketball trajectory."""
 
-print("Initial state:")
-print(initial_state)
+    # NBA hoop dimensions in meters
+    hoop_height = 3.048
+    rim_radius = 0.2286
 
-print("\nState derivatives:")
-print(derivatives)
+    # Initial ball position (x, y, z)
+    release = np.array([-3.0, -6.0, 2.10])
+
+    # Hoop center position
+    hoop = np.array([0.0, 0.0, hoop_height])
+
+    # Launch angle in radians
+    angle = np.radians(50.0)
+
+    # Horizontal distance to the basket
+    horizontal = hoop[:2] - release[:2]
+    distance = np.linalg.norm(horizontal)
+
+    # Difference between hoop and release height
+    height_difference = hoop[2] - release[2]
+
+    # Calculate required launch speed
+    speed = np.sqrt(
+        GRAVITY * distance**2
+        / (
+            2.0
+            * np.cos(angle)**2
+            * (distance * np.tan(angle) - height_difference)
+        )
+    )
+
+    # Horizontal direction toward the hoop
+    direction = horizontal / distance
+
+    # Initial velocity components
+    vx = speed * np.cos(angle) * direction[0]
+    vy = speed * np.cos(angle) * direction[1]
+    vz = speed * np.sin(angle)
+
+    velocity = np.array([vx, vy, vz])
+
+    # Combine position and velocity
+    initial_state = np.concatenate((release, velocity))
+
+    # Time required to reach the hoop horizontally
+    flight_time = distance / (speed * np.cos(angle))
+
+    # Numerically integrate the equations of motion
+    solution = solve_ivp(
+        equations,
+        (0.0, 1.3 * flight_time),
+        initial_state,
+        dense_output=True,
+        rtol=1e-9,
+        atol=1e-11,
+    )
+
+    if not solution.success or solution.sol is None:
+        raise RuntimeError("ODE integration failed.")
+
+    # Evaluate trajectory at 200 time points
+    times = np.linspace(0.0, 1.3 * flight_time, 200)
+    trajectory = solution.sol(times)
+
+    x = trajectory[0]
+    y = trajectory[1]
+    z = trajectory[2]
+
+    # Numerical ball position when it reaches the hoop
+    position_at_hoop = solution.sol(flight_time)[:3]
+
+    # Analytical position at the same time
+    analytical = release + velocity * flight_time
+    analytical[2] -= 0.5 * GRAVITY * flight_time**2
+
+    # Numerical integration error
+    error = np.linalg.norm(position_at_hoop - analytical)
+
+    print(f"Launch speed: {speed:.4f} m/s")
+    print(f"Launch angle: {np.degrees(angle):.1f} degrees")
+    print(f"Time to hoop: {flight_time:.4f} s")
+    print(f"Position at hoop: {position_at_hoop}")
+    print(f"Numerical error: {error:.3e} m")
+
+    assert error < 1e-6
+
+    # Create a 3D figure
+    fig = plt.figure(figsize=(10, 7))
+    ax = fig.add_subplot(111, projection="3d")
+
+    # Plot basketball trajectory
+    ax.plot(
+        x,
+        y,
+        z,
+        color="royalblue",
+        linewidth=2.5,
+        label="Basketball trajectory",
+    )
+
+    # Mark release position
+    ax.scatter(
+        *release,
+        color="green",
+        s=70,
+        label="Release point",
+    )
+
+    # Mark the position of the ball at the hoop
+    ax.scatter(
+        *position_at_hoop,
+        color="red",
+        s=60,
+        label="Ball at hoop",
+    )
+
+    # Draw the basketball rim
+    theta = np.linspace(0.0, 2.0 * np.pi, 100)
+
+    rim_x = rim_radius * np.cos(theta)
+    rim_y = rim_radius * np.sin(theta)
+    rim_z = np.full_like(theta, hoop_height)
+
+    ax.plot(
+        rim_x,
+        rim_y,
+        rim_z,
+        color="darkorange",
+        linewidth=3,
+        label="Basketball hoop",
+    )
+
+    # Labels and formatting
+    ax.set_xlabel("X position (m)")
+    ax.set_ylabel("Y position (m)")
+    ax.set_zlabel("Height (m)")
+    ax.set_title("3D Basketball Projectile Motion")
+    ax.legend()
+
+    # Save the plot
+    Path("figures").mkdir(exist_ok=True)
+    fig.tight_layout()
+    fig.savefig("figures/trajectory_3d.png", dpi=200)
+
+    plt.close(fig)
+
+    print("Saved figure: figures/trajectory_3d.png")
+
+
+if __name__ == "__main__":
+    main()
