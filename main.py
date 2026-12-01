@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from physics import GRAVITY, equations
+from physics import DRAG_COEFFICIENT, GRAVITY, equations
 
 
 def main() -> None:
@@ -71,9 +71,28 @@ def main() -> None:
     if not solution.success or solution.sol is None:
         raise RuntimeError("ODE integration failed.")
 
-    # Evaluate trajectory at 200 time points
+    # Simulate the same shot with aerodynamic drag
+    drag_solution = solve_ivp(
+        equations,
+        (0.0, 1.3 * flight_time),
+        initial_state,
+        args=(DRAG_COEFFICIENT,),
+        dense_output=True,
+        rtol=1e-9,
+        atol=1e-11,
+    )
+
+    if not drag_solution.success or drag_solution.sol is None:
+        raise RuntimeError("Drag simulation failed.")
+
+    # Evaluate both trajectories at 200 time points
     times = np.linspace(0.0, 1.3 * flight_time, 200)
+
+    # Gravity-only trajectory
     trajectory = solution.sol(times)
+
+    # Gravity and aerodynamic drag trajectory
+    drag_trajectory = drag_solution.sol(times)
 
     x = trajectory[0]
     y = trajectory[1]
@@ -97,6 +116,23 @@ def main() -> None:
 
     assert error < 1e-6
 
+     # Calculate the ball's position with drag
+    drag_position = drag_solution.sol(flight_time)[:3]
+
+    # Compare the gravity-only and drag trajectories
+    difference = np.linalg.norm(
+        position_at_hoop - drag_position
+    )
+
+    vertical_difference = (
+        position_at_hoop[2] - drag_position[2]
+    )
+
+    print("\nAerodynamic drag comparison:")
+    print(f"Position with drag: {drag_position}")
+    print(f"Total position difference: {difference:.4f} m")
+    print(f"Vertical difference: {vertical_difference:.4f} m")
+
     # Create a 3D figure
     fig = plt.figure(figsize=(10, 7))
     ax = fig.add_subplot(111, projection="3d")
@@ -108,7 +144,18 @@ def main() -> None:
         z,
         color="royalblue",
         linewidth=2.5,
-        label="Basketball trajectory",
+        label="Gravity only",
+    )
+
+    # Plot the trajectory including aerodynamic drag
+    ax.plot(
+        drag_trajectory[0],
+        drag_trajectory[1],
+        drag_trajectory[2],
+        color="purple",
+        linestyle="--",
+        linewidth=2.5,
+        label="Gravity + drag",
     )
 
     # Mark release position
@@ -153,11 +200,11 @@ def main() -> None:
     # Save the plot
     Path("figures").mkdir(exist_ok=True)
     fig.tight_layout()
-    fig.savefig("figures/trajectory_3d.png", dpi=200)
+    fig.savefig("figures/trajectory_drag_comparison.png", dpi=200)
 
     plt.close(fig)
 
-    print("Saved figure: figures/trajectory_3d.png")
+    print("Saved figure: figures/trajectory_drag_comparison.png")
 
 
 if __name__ == "__main__":

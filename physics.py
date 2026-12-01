@@ -4,12 +4,23 @@ import numpy as np
 from numpy.typing import NDArray
 
 # Physical constants (SI units)
-GRAVITY = 9.81  # m/s^2
+GRAVITY = 9.81
+BALL_MASS = 0.624
+BALL_RADIUS = 0.119
+AIR_DENSITY = 1.225
+DRAG_COEFFICIENT = 0.40
+
+# Cross-sectional area of the basketball
+BALL_AREA = np.pi * BALL_RADIUS**2
 
 Array = NDArray[np.float64]
 
 
-def equations(t: float, state: Array) -> Array:
+def equations(
+    t: float,
+    state: Array,
+    drag_coefficient: float = 0.0,
+) -> Array:
     """
     Calculate the derivatives of the basketball's state.
 
@@ -19,24 +30,39 @@ def equations(t: float, state: Array) -> Array:
         Current simulation time in seconds.
     state : Array
         Position and velocity [x, y, z, vx, vy, vz].
+    drag_coefficient : float
+        Aerodynamic drag coefficient. Zero disables drag.
 
     Returns
     -------
     Array
         Derivatives [vx, vy, vz, ax, ay, az].
     """
-    x, y, z, vx, vy, vz = state
+    # Extract the velocity components
+    velocity = state[3:6]
 
     # Acceleration due to gravity
-    ax = 0.0
-    ay = 0.0
-    az = -GRAVITY
-
-    return np.array([
-        vx,
-        vy,
-        vz,
-        ax,
-        ay,
-        az,
+    acceleration = np.array([
+        0.0,
+        0.0,
+        -GRAVITY,
     ], dtype=np.float64)
+
+    # Calculate aerodynamic drag
+    if drag_coefficient != 0.0:
+        speed = float(np.linalg.norm(velocity))
+
+        drag_acceleration = (
+            -0.5
+            * AIR_DENSITY
+            * drag_coefficient
+            * BALL_AREA
+            / BALL_MASS
+            * speed
+            * velocity
+        )
+
+        acceleration += drag_acceleration
+
+    # Return all six state derivatives
+    return np.concatenate((velocity, acceleration))
