@@ -7,6 +7,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 from physics import DRAG_COEFFICIENT, GRAVITY, equations
+from optimization import optimize_launch_speed, rim_crossing
 
 
 def main() -> None:
@@ -133,6 +134,55 @@ def main() -> None:
     print(f"Total position difference: {difference:.4f} m")
     print(f"Vertical difference: {vertical_difference:.4f} m")
 
+ # Optimize the release speed while keeping the angle fixed
+    optimized_speed = optimize_launch_speed(
+        release,
+        hoop,
+        angle,
+        speed,
+    )
+
+    # Get the optimized ball state at rim height
+    optimized_time, optimized_state = rim_crossing(
+        optimized_speed,
+        release,
+        hoop,
+        angle,
+    )
+
+    print("\nLaunch speed optimization:")
+    print(f"Original speed: {speed:.4f} m/s")
+    print(f"Optimized speed: {optimized_speed:.4f} m/s")
+    print(f"Speed increase: {optimized_speed - speed:.4f} m/s")
+    print(f"Time to hoop: {optimized_time:.4f} s")
+    print(f"Optimized hoop position: {optimized_state[:3]}")
+    print(f"Vertical speed at hoop: {optimized_state[5]:.4f} m/s")
+
+    # Construct the optimized initial velocity
+    optimized_velocity = np.array([
+        optimized_speed * np.cos(angle) * direction[0],
+        optimized_speed * np.cos(angle) * direction[1],
+        optimized_speed * np.sin(angle),
+    ])
+
+    optimized_initial_state = np.concatenate(
+        (release, optimized_velocity)
+    )
+
+    # Simulate the complete optimized trajectory for plotting
+    optimized_solution = solve_ivp(
+        equations,
+        (0.0, 1.3 * flight_time),
+        optimized_initial_state,
+        args=(DRAG_COEFFICIENT,),
+        t_eval=times,
+        rtol=1e-9,
+        atol=1e-11,
+    )
+
+    if not optimized_solution.success:
+        raise RuntimeError("Optimized trajectory simulation failed.")
+
     # Create a 3D figure
     fig = plt.figure(figsize=(10, 7))
     ax = fig.add_subplot(111, projection="3d")
@@ -156,6 +206,17 @@ def main() -> None:
         linestyle="--",
         linewidth=2.5,
         label="Gravity + drag",
+    )
+
+     # Plot the optimized trajectory with aerodynamic drag
+    ax.plot(
+        optimized_solution.y[0],
+        optimized_solution.y[1],
+        optimized_solution.y[2],
+        color="green",
+        linestyle="-.",
+        linewidth=2.5,
+        label="Optimized gravity + drag",
     )
 
     # Mark release position
@@ -200,12 +261,11 @@ def main() -> None:
     # Save the plot
     Path("figures").mkdir(exist_ok=True)
     fig.tight_layout()
-    fig.savefig("figures/trajectory_drag_comparison.png", dpi=200)
+    fig.savefig("figures/trajectory_optimized_comparison.png", dpi=200)
 
     plt.close(fig)
 
-    print("Saved figure: figures/trajectory_drag_comparison.png")
-
+    print("Saved figure: figures/trajectory_optimized_comparison.png")
 
 if __name__ == "__main__":
     main()
