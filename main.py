@@ -267,5 +267,158 @@ def main() -> None:
 
     print("Saved figure: figures/trajectory_optimized_comparison.png")
 
+    # Compare different basketball spin conditions
+    spin_rate = 2.0  # revolutions per second
+
+    # Vertical direction
+    up = np.array([0.0, 0.0, 1.0])
+
+    # Horizontal direction toward the hoop
+    forward = np.concatenate((direction, [0.0]))
+
+    # Backspin axis is perpendicular to forward and up
+    backspin_axis = np.cross(forward, up)
+
+    # Convert revolutions per second to radians per second
+    backspin = 2.0 * np.pi * spin_rate * backspin_axis
+
+    # Sidespin rotates about the vertical axis
+    sidespin = 2.0 * np.pi * spin_rate * up
+
+     # Simulate the optimized shot with backspin
+    backspin_solution = solve_ivp(
+        equations,
+        (0.0, float(times[-1])),
+        optimized_initial_state,
+        args=(DRAG_COEFFICIENT, backspin),
+        t_eval=times,
+        dense_output=True,
+        rtol=1e-9,
+        atol=1e-11,
+    )
+
+    # Simulate the optimized shot with sidespin
+    sidespin_solution = solve_ivp(
+        equations,
+        (0.0, float(times[-1])),
+        optimized_initial_state,
+        args=(DRAG_COEFFICIENT, sidespin),
+        t_eval=times,
+        dense_output=True,
+        rtol=1e-9,
+        atol=1e-11,
+    )
+
+    if (
+        not backspin_solution.success
+        or backspin_solution.sol is None
+        or not sidespin_solution.success
+        or sidespin_solution.sol is None
+    ):
+        raise RuntimeError("Spin simulation failed.")
+
+     # Compare spin trajectories at the no-spin hoop time
+    backspin_position = backspin_solution.sol(optimized_time)[:3]
+    sidespin_position = sidespin_solution.sol(optimized_time)[:3]
+
+    # Vertical displacement caused by backspin
+    backspin_height_change = (
+        backspin_position[2] - hoop[2]
+    )
+
+    # Unit vector perpendicular to the shooting direction
+    lateral_direction = np.array([
+        -direction[1],
+        direction[0],
+    ])
+
+    # Sideways displacement caused by sidespin
+    sidespin_lateral_change = float(
+        np.dot(
+            sidespin_position[:2] - hoop[:2],
+            lateral_direction,
+        )
+    )
+
+    print("\nSpin comparison:")
+    print(f"Spin rate: {spin_rate:.1f} rev/s")
+    print(
+        f"Backspin vertical change: "
+        f"{backspin_height_change:.4f} m"
+    )
+    print(
+        f"Sidespin lateral change: "
+        f"{sidespin_lateral_change:.4f} m"
+    )
+
+ # Create a new figure for spin comparison
+    fig_spin = plt.figure(figsize=(10, 7))
+    ax_spin = fig_spin.add_subplot(111, projection="3d")
+
+    # Optimized shot without spin
+    ax_spin.plot(
+        optimized_solution.y[0],
+        optimized_solution.y[1],
+        optimized_solution.y[2],
+        color="royalblue",
+        linewidth=2.5,
+        label="No spin",
+    )
+
+    # Optimized shot with backspin
+    ax_spin.plot(
+        backspin_solution.y[0],
+        backspin_solution.y[1],
+        backspin_solution.y[2],
+        color="green",
+        linewidth=2.5,
+        label="Backspin",
+    )
+
+    # Optimized shot with sidespin
+    ax_spin.plot(
+        sidespin_solution.y[0],
+        sidespin_solution.y[1],
+        sidespin_solution.y[2],
+        color="purple",
+        linewidth=2.5,
+        label="Sidespin",
+    )
+
+    # Draw the basketball hoop
+    ax_spin.plot(
+        rim_x,
+        rim_y,
+        rim_z,
+        color="darkorange",
+        linewidth=3,
+        label="Basketball hoop",
+    )
+
+    # Mark the initial release point
+    ax_spin.scatter(
+        *release,
+        color="black",
+        s=60,
+        label="Release point",
+    )
+
+    ax_spin.set_xlabel("X position (m)")
+    ax_spin.set_ylabel("Y position (m)")
+    ax_spin.set_zlabel("Height (m)")
+    ax_spin.set_title("3D Basketball Spin Comparison")
+    ax_spin.legend()
+
+    fig_spin.tight_layout()
+    fig_spin.savefig(
+        "figures/trajectory_spin_comparison.png",
+        dpi=200,
+    )
+
+    plt.close(fig_spin)
+
+    print("Saved figure: figures/trajectory_spin_comparison.png")
+
+
 if __name__ == "__main__":
     main()

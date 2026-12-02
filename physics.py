@@ -10,7 +10,10 @@ BALL_RADIUS = 0.119
 AIR_DENSITY = 1.225
 DRAG_COEFFICIENT = 0.40
 
-# Cross-sectional area of the basketball
+# Initial approximate Magnus lift-model coefficient
+MAGNUS_LIFT_SLOPE = 0.5
+
+# Basketball cross-sectional area
 BALL_AREA = np.pi * BALL_RADIUS**2
 
 Array = NDArray[np.float64]
@@ -20,6 +23,7 @@ def equations(
     t: float,
     state: Array,
     drag_coefficient: float = 0.0,
+    spin: Array | None = None,
 ) -> Array:
     """
     Calculate the derivatives of the basketball's state.
@@ -32,23 +36,26 @@ def equations(
         Position and velocity [x, y, z, vx, vy, vz].
     drag_coefficient : float
         Aerodynamic drag coefficient. Zero disables drag.
+    spin : Array or None
+        Angular velocity vector [wx, wy, wz] in rad/s.
+        None disables the Magnus effect.
 
     Returns
     -------
     Array
         Derivatives [vx, vy, vz, ax, ay, az].
     """
-    # Extract the velocity components
+    
     velocity = state[3:6]
 
-    # Acceleration due to gravity
+    # Acceleration from gravity
     acceleration = np.array([
         0.0,
         0.0,
         -GRAVITY,
     ], dtype=np.float64)
 
-    # Calculate aerodynamic drag
+    # Aerodynamic drag
     if drag_coefficient != 0.0:
         speed = float(np.linalg.norm(velocity))
 
@@ -64,5 +71,19 @@ def equations(
 
         acceleration += drag_acceleration
 
-    # Return all six state derivatives
+    # Magnus acceleration caused by ball rotation
+    if spin is not None:
+        magnus_acceleration = (
+            0.5
+            * AIR_DENSITY
+            * BALL_AREA
+            * MAGNUS_LIFT_SLOPE
+            * BALL_RADIUS
+            / BALL_MASS
+            * np.cross(spin, velocity)
+        )
+
+        acceleration += magnus_acceleration
+
+    # Return six derivatives for solve_ivp
     return np.concatenate((velocity, acceleration))
