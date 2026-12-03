@@ -7,8 +7,11 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 from physics import DRAG_COEFFICIENT, GRAVITY, equations
-from optimization import optimize_launch_speed, rim_crossing
-
+from optimization import (
+    optimize_launch_speed,
+    optimize_spin_shot,
+    rim_crossing,
+)
 
 def main() -> None:
     """Calculate, validate, and plot a basketball trajectory."""
@@ -419,6 +422,68 @@ def main() -> None:
 
     print("Saved figure: figures/trajectory_spin_comparison.png")
 
+ # Optimize a shot with backspin
+    backspin_speed = optimize_launch_speed(
+        release,
+        hoop,
+        angle,
+        speed,
+        spin=backspin,
+    )
+
+    backspin_time, backspin_state = rim_crossing(
+        backspin_speed,
+        release,
+        hoop,
+        angle,
+        spin=backspin,
+    )
+
+    # Optimize a shot with sidespin
+    sidespin_speed, sidespin_aim = optimize_spin_shot(
+        release,
+        hoop,
+        angle,
+        optimized_speed,
+        sidespin,
+    )
+
+    sidespin_time, sidespin_state = rim_crossing(
+        sidespin_speed,
+        release,
+        hoop,
+        angle,
+        spin=sidespin,
+        aim_offset=sidespin_aim,
+    )
+
+    # Compare optimized shooting conditions
+    print("\nSpin-adjusted optimization:")
+    print(f"No-spin speed: {optimized_speed:.4f} m/s")
+    print(f"Backspin speed: {backspin_speed:.4f} m/s")
+    print(f"Sidespin speed: {sidespin_speed:.4f} m/s")
+    print(
+        f"Sidespin aiming correction: "
+        f"{np.degrees(sidespin_aim):.4f} degrees"
+    )
+
+    print(f"Backspin crossing time: {backspin_time:.4f} s")
+    print(f"Sidespin crossing time: {sidespin_time:.4f} s")
+
+    print(f"Backspin hoop position: {backspin_state[:3]}")
+    print(f"Sidespin hoop position: {sidespin_state[:3]}")
+
+    # Verify horizontal alignment with the hoop
+    backspin_error = np.linalg.norm(
+        backspin_state[:2] - hoop[:2]
+    )
+
+    sidespin_error = np.linalg.norm(
+        sidespin_state[:2] - hoop[:2]
+    )
+
+    assert backspin_error < 1e-5
+    assert sidespin_error < 1e-5
 
 if __name__ == "__main__":
     main()

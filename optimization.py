@@ -3,7 +3,7 @@
 import numpy as np
 from numpy.typing import NDArray
 from scipy.integrate import solve_ivp
-from scipy.optimize import root_scalar
+from scipy.optimize import root, root_scalar
 
 from physics import DRAG_COEFFICIENT, equations
 
@@ -15,6 +15,8 @@ def rim_crossing(
     release: Array,
     hoop: Array,
     angle: float,
+    spin: Array | None = None,
+    aim_offset: float = 0.0,
 ) -> tuple[float, Array]:
     """
     Simulate a shot until it descends through hoop height.
@@ -29,6 +31,10 @@ def rim_crossing(
         Center of the hoop [x, y, z].
     angle : float
         Release elevation angle in radians.
+    spin : Array or None
+        Angular velocity vector [wx, wy, wz] in rad/s.
+    aim_offset : float
+        Horizontal aiming correction in radians.
 
     Returns
     -------
@@ -43,19 +49,28 @@ def rim_crossing(
 
     direction = horizontal / distance
 
-    velocity = np.array([
-        speed * np.cos(angle) * direction[0],
-        speed * np.cos(angle) * direction[1],
-        speed * np.sin(angle),
-    ])
+    # Perpendicular horizontal direction
+    sideways = np.array([-direction[1], direction[0]])
+
+    # Rotate the horizontal aiming direction
+    aim = (
+        np.cos(aim_offset) * direction
+        + np.sin(aim_offset) * sideways
+    )
+
+    # Construct initial velocity
+    velocity = np.concatenate((
+        speed * np.cos(angle) * aim,
+        [speed * np.sin(angle)],
+    ))
 
     initial_state = np.concatenate((release, velocity))
 
-    # Use the existing gravity + drag physics engine
+    # Include drag and optional spin
     def derivatives(t: float, state: Array) -> Array:
-        return equations(t, state, DRAG_COEFFICIENT)
+        return equations(t, state, DRAG_COEFFICIENT, spin)
 
-    # Detect the descending crossing of the hoop's height
+    # Detect descending crossing of the rim-height plane
     def hoop_event(t: float, state: Array) -> float:
         return float(state[2] - hoop[2])
 
@@ -85,20 +100,23 @@ def optimize_launch_speed(
     hoop: Array,
     angle: float,
     ideal_speed: float,
+    spin: Array | None = None,
 ) -> float:
     """
-    Find the release speed that compensates for aerodynamic drag.
+    Optimize launch speed for a fixed elevation and aim.
 
     Parameters
     ----------
     release : Array
-        Initial basketball position.
+        Initial ball position.
     hoop : Array
         Target hoop center.
     angle : float
         Fixed elevation angle in radians.
     ideal_speed : float
-        Gravity-only launch speed used as the initial lower bound.
+        Gravity-only speed used to establish the search bracket.
+    spin : Array or None
+        Angular velocity vector, or None for no spin.
 
     Returns
     -------
@@ -109,15 +127,18 @@ def optimize_launch_speed(
     direction = horizontal / np.linalg.norm(horizontal)
 
     def horizontal_error(speed: float) -> float:
-        _, state = rim_crossing(speed, release, hoop, angle)
+        _, state = rim_crossing(
+            speed, release, hoop, angle, spin=spin
+        )
 
-        # Signed distance from the hoop along the shot direction
-        return float(np.dot(state[:2] - hoop[:2], direction))
+        return float(
+            np.dot(state[:2] - hoop[:2], direction)
+        )
 
-    lower = ideal_speed
+    # Search interval for our current shot conditions
+    lower = 0.8 * ideal_speed
     upper = 1.5 * ideal_speed
 
-    # Brent's method requires opposite error signs
     if horizontal_error(lower) * horizontal_error(upper) > 0:
         raise ValueError("Launch-speed bracket does not contain a root.")
 
@@ -132,3 +153,85 @@ def optimize_launch_speed(
         raise RuntimeError("Launch-speed optimization failed.")
 
     return float(result.root)
+
+
+def optimize_spin_shot(
+    release: Array,
+    hoop: Array,
+    angle: float,
+    initial_speed: float,
+    spin: Array,
+) -> tuple[float, float]:
+    """
+    Optimize release speed and horizontal aim for a spinning shot.
+
+    Parameters
+    ----------
+    release : Array
+        Initial ball position.
+    hoop : Array
+        Target hoop center.
+    angle : float
+        Fixed elevation angle in radians.
+    initial_speed : float
+        Starting guess for release speed in m/s.
+    spin : Array
+        Angular velocity vector [wx, wy, wz] in rad/s.
+
+    Returns
+    -------
+    tuple[float, float]
+        Optimized release speed in m/s and horizontal
+        aiming correction in radians.
+    """
+    horizontal = hoop[:2] - release[:2]
+    direction = horizontal / np.linalg.norm(horizontal)
+
+    # Direction perpendicular to the target direction
+    sideways = np.array([-direction[1], direction[0]])
+
+    def position_errors(parameters: Array) -> Array:
+        speed = float(parameters[0])
+        aim_offset = float(parameters[1])
+
+        _, state = rim_crossing(
+            speed,
+            release,
+            hoop,
+            angle,
+            spin=spin,
+            aim_offset=aim_offset,
+        )
+
+        displacement = state[:2] - hoop[:2]
+
+        # Error along the direction toward the hoop
+        forward_error = np.dot(displacement, direction)
+
+        # Error perpendicular to the shooting direction
+        lateral_error = np.dot(displacement, sideways)
+
+        return np.array([
+            forward_error,
+            lateral_error,
+        ], dtype=np.float64)
+
+    # Initial guess: no-spin optimized speed, no aim correction
+    initial_guess = np.array([initial_speed, 0.0])
+
+    # Solve two equations for speed and aiming angle
+    result = root(
+        position_errors,
+        initial_guess,
+        method="hybr",
+        tol=1e-10,
+    )
+
+    if (
+        not result.success
+        or result.x[0] <= 0.0
+        or np.linalg.norm(position_errors(result.x)) > 1e-5
+    ):
+        raise RuntimeError("Spin optimization failed.")
+
+    return float(result.x[0]), float(result.x[1])
