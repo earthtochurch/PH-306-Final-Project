@@ -20,6 +20,7 @@ from court import (
     release_position,
     shot_distance,
 )
+from shot_detection import evaluate_shot
 
 def main() -> None:
     """Calculate, validate, and plot a basketball trajectory."""
@@ -209,6 +210,7 @@ def main() -> None:
         optimized_initial_state,
         args=(DRAG_COEFFICIENT,),
         t_eval=times,
+        dense_output=True,
         rtol=1e-9,
         atol=1e-11,
     )
@@ -520,6 +522,36 @@ def main() -> None:
 
     assert backspin_error < 1e-5
     assert sidespin_error < 1e-5
+
+    # Detect whether each shot passes cleanly through the hoop
+    original_result = evaluate_shot(
+        drag_solution.sol,
+        hoop,
+        0.0,
+        float(times[-1]),
+    )
+
+    optimized_result = evaluate_shot(
+        optimized_solution.sol,
+        hoop,
+        0.0,
+        float(times[-1]),
+    )
+
+    print("\nShot success detection:")
+    print(f"Original drag shot: {original_result.status}")
+    print(f"Optimized shot: {optimized_result.status}")
+
+    print(
+        f"Optimized center offset: "
+        f"{optimized_result.center_offset:.5f} m"
+    )
+
+    print(
+        f"Minimum rim clearance: "
+        f"{optimized_result.minimum_clearance:.5f} m"
+    )
+
 
 if __name__ == "__main__":
     main()
