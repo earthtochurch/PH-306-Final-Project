@@ -16,6 +16,7 @@ from court import (
     HOOP_POSITION,
     RIM_RADIUS,
     is_three_pointer,
+    plot_court_3d,
     release_position,
     shot_distance,
 )
@@ -290,6 +291,9 @@ def main() -> None:
     ax.set_title("3D Basketball Projectile Motion")
     ax.legend()
 
+    # Add the NBA court beneath the trajectories
+    plot_court_3d(ax)
+
     # Save the plot
     Path("figures").mkdir(exist_ok=True)
     fig.tight_layout()
@@ -440,6 +444,9 @@ def main() -> None:
     ax_spin.set_zlabel("Height (m)")
     ax_spin.set_title("3D Basketball Spin Comparison")
     ax_spin.legend()
+
+    # Add the NBA court beneath the spin trajectories
+    plot_court_3d(ax_spin)
 
     fig_spin.tight_layout()
     fig_spin.savefig(

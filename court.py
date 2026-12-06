@@ -6,6 +6,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from numpy.typing import NDArray
+from mpl_toolkits.mplot3d import Axes3D
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 Array = NDArray[np.float64]
 
@@ -222,6 +224,145 @@ def plot_half_court(ax: Axes) -> None:
     ax.set_ylabel("Y position (m)")
     ax.set_title("NBA Half-Court Geometry")
     ax.grid(alpha=0.2)
+
+def plot_court_3d(ax: Axes3D) -> None:
+    """
+    Draw an NBA half-court in three-dimensional space.
+
+    Parameters
+    ----------
+    ax : Axes3D
+        Three-dimensional Matplotlib axes.
+
+    Returns
+    -------
+    None
+        Draws the court directly on the supplied axes.
+    """
+    # Create the basketball court floor
+    corners = [[
+        (X_MIN, Y_MIN, 0.0),
+        (X_MAX, Y_MIN, 0.0),
+        (X_MAX, Y_MAX, 0.0),
+        (X_MIN, Y_MAX, 0.0),
+    ]]
+
+    floor = Poly3DCollection(
+        corners,
+        facecolor="tan",
+        alpha=0.20,
+    )
+
+    ax.add_collection3d(floor)
+
+    # Helper for drawing court lines at floor height
+    def floor_line(x: Array, y: Array) -> None:
+        ax.plot(
+            x,
+            y,
+            np.zeros_like(x),
+            color="black",
+            linewidth=1.5,
+        )
+
+    # Court boundary
+    boundary_x = np.array([
+        X_MIN, X_MAX, X_MAX, X_MIN, X_MIN
+    ])
+    boundary_y = np.array([
+        Y_MIN, Y_MIN, Y_MAX, Y_MAX, Y_MIN
+    ])
+
+    floor_line(boundary_x, boundary_y)
+
+    # Free-throw lane
+    lane_x = np.array([
+        -LANE_HALF_WIDTH,
+        LANE_HALF_WIDTH,
+        LANE_HALF_WIDTH,
+        -LANE_HALF_WIDTH,
+        -LANE_HALF_WIDTH,
+    ])
+
+    lane_y = np.array([
+        Y_MAX,
+        Y_MAX,
+        FREE_THROW_Y,
+        FREE_THROW_Y,
+        Y_MAX,
+    ])
+
+    floor_line(lane_x, lane_y)
+
+    # Free-throw circle
+    theta = np.linspace(0.0, 2.0 * np.pi, 200)
+    ft_radius = 6.0 * FT_TO_M
+
+    floor_line(
+        ft_radius * np.cos(theta),
+        FREE_THROW_Y + ft_radius * np.sin(theta),
+    )
+
+    # Three-point arc
+    arc_angle = np.arcsin(
+        CORNER_THREE_X / THREE_POINT_RADIUS
+    )
+
+    angles = np.linspace(-arc_angle, arc_angle, 200)
+
+    floor_line(
+        THREE_POINT_RADIUS * np.sin(angles),
+        -THREE_POINT_RADIUS * np.cos(angles),
+    )
+
+    # Straight corner three-point lines
+    for side in (-1.0, 1.0):
+        floor_line(
+            np.full(2, side * CORNER_THREE_X),
+            np.array([Y_MAX, ARC_END_Y]),
+        )
+
+    # Draw the backboard as a vertical rectangle
+    board_bottom = HOOP_HEIGHT - 1.0 * FT_TO_M
+    board_top = board_bottom + 3.5 * FT_TO_M
+
+    board_x = [
+        -BACKBOARD_HALF_WIDTH,
+        BACKBOARD_HALF_WIDTH,
+        BACKBOARD_HALF_WIDTH,
+        -BACKBOARD_HALF_WIDTH,
+        -BACKBOARD_HALF_WIDTH,
+    ]
+
+    board_z = [
+        board_bottom,
+        board_bottom,
+        board_top,
+        board_top,
+        board_bottom,
+    ]
+
+    ax.plot(
+        board_x,
+        [BACKBOARD_Y] * 5,
+        board_z,
+        color="dimgray",
+        linewidth=2.5,
+    )
+
+    # Set court dimensions and 3D camera
+    ax.set_xlim(X_MIN, X_MAX)
+    ax.set_ylim(Y_MIN, Y_MAX)
+    ax.set_zlim(0.0, 5.0)
+
+    ax.set_box_aspect((
+        COURT_WIDTH,
+        Y_MAX - Y_MIN,
+        5.0,
+    ))
+
+    ax.view_init(elev=25, azim=-65)
+
 
 
 if __name__ == "__main__":
