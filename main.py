@@ -12,19 +12,48 @@ from optimization import (
     optimize_spin_shot,
     rim_crossing,
 )
+from court import (
+    HOOP_POSITION,
+    RIM_RADIUS,
+    is_three_pointer,
+    release_position,
+    shot_distance,
+)
 
 def main() -> None:
     """Calculate, validate, and plot a basketball trajectory."""
 
-    # NBA hoop dimensions in meters
-    hoop_height = 3.048
-    rim_radius = 0.2286
+     # NBA basketball hoop geometry
+    hoop = HOOP_POSITION.copy()
+    rim_radius = RIM_RADIUS
 
-    # Initial ball position (x, y, z)
-    release = np.array([-3.0, -6.0, 2.10])
+    # Available shooting positions (x, y) in meters
+    shooting_locations = {
+        "example": (-3.0, -6.0),
+        "free_throw": (0.0, -4.191),
+        "mid_range": (-3.0, -5.0),
+        "top_three": (0.0, -8.0),
+        "corner_three": (7.0, -2.0),
+    }
 
-    # Hoop center position
-    hoop = np.array([0.0, 0.0, hoop_height])
+    # Select which shot to simulate
+    shot_name = "top_three"
+
+    # Obtain the chosen shooting coordinates
+    x, y = shooting_locations[shot_name]
+
+    # Create the three-dimensional release position
+    release = release_position(x, y, height=2.10)
+
+    # Calculate court-based shooting information
+    distance_to_hoop = shot_distance(release)
+    three_pointer = is_three_pointer(release)
+
+    print(f"Selected shot: {shot_name}")
+    print(f"Release position: {release}")
+    print(f"Distance to hoop: {distance_to_hoop:.3f} m")
+    print(f"Three-pointer: {three_pointer}")
+    print()
 
     # Launch angle in radians
     angle = np.radians(50.0)
@@ -243,7 +272,7 @@ def main() -> None:
 
     rim_x = rim_radius * np.cos(theta)
     rim_y = rim_radius * np.sin(theta)
-    rim_z = np.full_like(theta, hoop_height)
+    rim_z = np.full_like(theta, hoop[2])
 
     ax.plot(
         rim_x,
