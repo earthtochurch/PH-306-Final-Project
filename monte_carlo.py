@@ -33,6 +33,7 @@ def run_monte_carlo(
     angle_sigma_degrees: float = 0.75,
     aim_sigma_degrees: float = 0.5,
     seed: int = 306,
+    spin: Array | None = None,
 ) -> MonteCarloResult:
     """
     Simulate shots with random speed, elevation, and aiming errors.
@@ -57,6 +58,9 @@ def run_monte_carlo(
         Standard deviation of horizontal aim in degrees.
     seed : int
         Random seed used to reproduce the simulation.
+    spin : Array or None
+        Ball angular velocity [wx, wy, wz] in rad/s.
+        None represents a shot without spin.
 
     Returns
     -------
@@ -89,7 +93,7 @@ def run_monte_carlo(
     statuses = np.empty(n_shots, dtype="U32")
 
     def derivatives(t: float, state: Array) -> Array:
-        return equations(t, state, DRAG_COEFFICIENT)
+        return equations(t, state, DRAG_COEFFICIENT, spin)
 
     def ground_event(t: float, state: Array) -> float:
         return float(state[2] - BALL_RADIUS)
