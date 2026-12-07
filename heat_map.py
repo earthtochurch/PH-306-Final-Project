@@ -1,4 +1,4 @@
-"""Map simulated clean-swish rates across an NBA half-court."""
+"""Map clean-swish probabilities and release angles across an NBA court."""
 
 from pathlib import Path
 
@@ -12,202 +12,382 @@ from optimization import optimize_launch_speed
 
 Array = NDArray[np.float64]
 
-# Shooting conditions held constant across the court
-RELEASE_HEIGHT = 2.10  # m
-LAUNCH_ANGLE = float(np.deg2rad(50.0))
+RELEASE_HEIGHT = 2.10  # meters
 SPEED_SIGMA = 0.08  # m/s
 ELEVATION_SIGMA = 0.75  # degrees
 AIM_SIGMA = 0.50  # degrees
-RANDOM_SEED = 306
+SEARCH_SEED = 306
+VALIDATION_SEED = 1306
+
+# Candidate angles; the search selects one of these, not a continuous optimum.
+ANGLE_CANDIDATES = np.array(
+    [45.0, 50.0, 55.0, 60.0, 65.0, 70.0], dtype=np.float64
+)
+
+# Include wing threes, corner threes, midrange, baseline, and close shots.
+X_POSITIONS = np.array(
+    [-6.8, -5.2, -3.6, -2.0, 0.0, 2.0, 3.6, 5.2, 6.8],
+    dtype=np.float64,
+)
+Y_POSITIONS = np.array(
+    [-11.5, -10.0, -8.5, -7.0, -5.5, -4.0,
+     -2.5, -2.0, -1.0, -0.5, 0.0],
+    dtype=np.float64,
+)
 
 
 def validate_shot_detection() -> None:
-    """Check that ideal shots swish and large aiming errors can miss."""
+    """Verify that accurate shots swish and large aiming errors miss."""
     release = release_position(0.0, -8.0, RELEASE_HEIGHT)
-    ideal_speed = gravity_only_speed(release, HOOP_POSITION, LAUNCH_ANGLE)
+    angle = float(np.deg2rad(50.0))
+    ideal_speed = gravity_only_speed(release, HOOP_POSITION, angle)
     speed = optimize_launch_speed(
-        release, HOOP_POSITION, LAUNCH_ANGLE, ideal_speed
+        release, HOOP_POSITION, angle, ideal_speed
     )
 
-    # Identical optimized shots should all pass cleanly through the hoop.
     accurate = run_monte_carlo(
-        release, HOOP_POSITION, speed, LAUNCH_ANGLE,
-        n_shots=3,
-        speed_sigma=0.0,
-        angle_sigma_degrees=0.0,
-        aim_sigma_degrees=0.0,
-        seed=RANDOM_SEED,
+        release, HOOP_POSITION, speed, angle,
+        n_shots=3, speed_sigma=0.0,
+        angle_sigma_degrees=0.0, aim_sigma_degrees=0.0,
+        seed=SEARCH_SEED,
     )
     if not np.all(accurate.statuses == "CLEAN SWISH"):
         raise AssertionError("The zero-error shots did not all swish.")
 
-    # Deliberately very inaccurate aiming must produce some clear misses.
     inaccurate = run_monte_carlo(
-        release, HOOP_POSITION, speed, LAUNCH_ANGLE,
-        n_shots=30,
-        speed_sigma=0.0,
-        angle_sigma_degrees=0.0,
-        aim_sigma_degrees=20.0,
-        seed=RANDOM_SEED,
+        release, HOOP_POSITION, speed, angle,
+        n_shots=30, speed_sigma=0.0,
+        angle_sigma_degrees=0.0, aim_sigma_degrees=20.0,
+        seed=SEARCH_SEED,
     )
-    n_misses = int(np.count_nonzero(inaccurate.statuses == "MISS"))
-    if n_misses == 0:
-        raise AssertionError(
-            "Wide aiming errors produced no misses; inspect the detector."
-        )
-    print(f"Detector sanity checks passed ({n_misses} clear misses).")
+    misses = int(np.count_nonzero(inaccurate.statuses == "MISS"))
+    if misses == 0:
+        raise AssertionError("Large aiming errors did not produce a miss.")
+    print(f"Detector sanity checks passed ({misses} clear misses).")
 
 
-def calculate_heatmap(
-    n_shots: int = 100,
-) -> tuple[Array, Array, Array]:
+def clean_swish_rate(
+    release: Array,
+    speed: float,
+    angle: float,
+    n_shots: int,
+    seed: int,
+) -> float:
     """
-    Estimate clean-swish rates on a grid of shooting locations.
+    Estimate clean-swish probability for the specified launch conditions.
 
     Parameters
     ----------
+    release : Array
+        Three-dimensional release position in meters.
+    speed : float
+        Mean launch speed in m/s.
+    angle : float
+        Mean launch elevation in radians.
     n_shots : int
-        Number of randomized trials per shooting location.
+        Number of Monte Carlo trajectories.
+    seed : int
+        Random seed for reproducibility.
 
     Returns
     -------
-    tuple[Array, Array, Array]
-        Horizontal coordinates, longitudinal coordinates,
-        and a two-dimensional array of clean-swish rates.
+    float
+        Fraction of trajectories classified as clean swishes.
     """
-    if n_shots <= 0:
-        raise ValueError("n_shots must be positive.")
+    result = run_monte_carlo(
+        release, HOOP_POSITION, speed, angle,
+        n_shots=n_shots,
+        speed_sigma=SPEED_SIGMA,
+        angle_sigma_degrees=ELEVATION_SIGMA,
+        aim_sigma_degrees=AIM_SIGMA,
+        seed=seed,
+    )
+    return float(np.mean(result.statuses == "CLEAN SWISH"))
 
-    # Keep the first heat map in the area supported by our current optimizer.
-    # Include mid-range, wing, and three-point locations.
-    x_positions = np.linspace(-6.0, 6.0, 7)
-    y_positions = np.linspace(-11.5, -5.5, 5)
-    clean_rates = np.full(
-        (len(y_positions), len(x_positions)), np.nan,
-        dtype=np.float64,
+
+def speed_for_angle(release: Array, angle_degrees: float) -> float:
+    """
+    Compute an aerodynamic-drag-corrected launch speed.
+
+    Parameters
+    ----------
+    release : Array
+        Three-dimensional release position in meters.
+    angle_degrees : float
+        Launch elevation angle in degrees.
+
+    Returns
+    -------
+    float
+        Optimized launch speed in m/s.
+
+    Raises
+    ------
+    ValueError
+        If a gravity-only shot is geometrically impossible at the angle.
+    RuntimeError
+        If the numerical optimizer cannot find a valid crossing.
+    """
+    angle = float(np.deg2rad(angle_degrees))
+    ideal_speed = gravity_only_speed(release, HOOP_POSITION, angle)
+    return optimize_launch_speed(
+        release, HOOP_POSITION, angle, ideal_speed
     )
 
-    for row, y in enumerate(y_positions):
-        for column, x in enumerate(x_positions):
+
+def calculate_maps(
+    search_shots: int = 12,
+    validation_shots: int = 40,
+) -> tuple[Array, Array, Array, Array, Array]:
+    """
+    Compare fixed-angle and angle-selected shots on a position grid.
+
+    Parameters
+    ----------
+    search_shots : int
+        Monte Carlo shots per trial angle in the selection stage.
+    validation_shots : int
+        Independent Monte Carlo shots per final selected angle and
+        fixed-angle reference at each position.
+
+    Returns
+    -------
+    tuple[Array, Array, Array, Array, Array]
+        X coordinates, Y coordinates, fixed-50-degree swish rates,
+        selected-angle swish rates, and selected angles in degrees.
+    """
+    if search_shots <= 0 or validation_shots <= 0:
+        raise ValueError("Both Monte Carlo sample sizes must be positive.")
+
+    shape = (len(Y_POSITIONS), len(X_POSITIONS))
+    fixed_rates = np.full(shape, np.nan, dtype=np.float64)
+    optimized_rates = np.full(shape, np.nan, dtype=np.float64)
+    selected_angles = np.full(shape, np.nan, dtype=np.float64)
+
+    for row, y in enumerate(Y_POSITIONS):
+        for column, x in enumerate(X_POSITIONS):
+            distance = float(np.hypot(x, y))
+            if distance < 0.8:
+                # A ball at the hoop's center has no horizontal aim direction.
+                print(f"Skipping ({x:+.1f}, {y:+.1f}): under the hoop")
+                continue
+
             release = release_position(
                 float(x), float(y), height=RELEASE_HEIGHT
             )
+            best_rate = -1.0
+            best_angle = float("nan")
+            best_speed = float("nan")
+            fixed_speed: float | None = None
 
-            # Solve for a center-hoop shot with aerodynamic drag.
-            ideal_speed = gravity_only_speed(
-                release, HOOP_POSITION, LAUNCH_ANGLE
-            )
-            try:
-                optimized_speed = optimize_launch_speed(
-                    release, HOOP_POSITION, LAUNCH_ANGLE, ideal_speed
+            for angle_degrees in ANGLE_CANDIDATES:
+                try:
+                    speed = speed_for_angle(release, float(angle_degrees))
+                except (ValueError, RuntimeError):
+                    # Very close positions cannot be reached by shallow arcs.
+                    continue
+
+                if angle_degrees == 50.0:
+                    fixed_speed = speed
+
+                search_rate = clean_swish_rate(
+                    release, speed, float(np.deg2rad(angle_degrees)),
+                    search_shots, SEARCH_SEED,
                 )
-            except (ValueError, RuntimeError) as error:
-                print(f"Skipping ({x:.1f}, {y:.1f}): {error}")
+                if search_rate > best_rate:
+                    best_rate = search_rate
+                    best_angle = float(angle_degrees)
+                    best_speed = speed
+
+            if not np.isfinite(best_angle):
+                print(f"Skipping ({x:+.1f}, {y:+.1f}): no valid angle")
                 continue
 
-            # Identical random seed means the same release-error samples
-            # are used at every court location for a paired comparison.
-            results = run_monte_carlo(
-                release,
-                HOOP_POSITION,
-                optimized_speed,
-                LAUNCH_ANGLE,
-                n_shots=n_shots,
-                speed_sigma=SPEED_SIGMA,
-                angle_sigma_degrees=ELEVATION_SIGMA,
-                aim_sigma_degrees=AIM_SIGMA,
-                seed=RANDOM_SEED,
+            # These trials do not reuse the random sample used to pick the
+            # angle, avoiding direct selection bias in the displayed rates.
+            optimized_rate = clean_swish_rate(
+                release, best_speed, float(np.deg2rad(best_angle)),
+                validation_shots, VALIDATION_SEED,
             )
-            rate = float(np.mean(results.statuses == "CLEAN SWISH"))
-            clean_rates[row, column] = rate
+            optimized_rates[row, column] = optimized_rate
+            selected_angles[row, column] = best_angle
+
+            if fixed_speed is not None:
+                fixed_rates[row, column] = clean_swish_rate(
+                    release, fixed_speed, float(np.deg2rad(50.0)),
+                    validation_shots, VALIDATION_SEED,
+                )
+
+            fixed_label = (
+                f"{fixed_rates[row, column]:.1%}"
+                if fixed_speed is not None else "not feasible"
+            )
             print(
-                f"Position ({x:+.1f}, {y:+.1f}) m: "
-                f"{rate:.1%} clean swishes "
-                f"({n_shots} shots, speed {optimized_speed:.2f} m/s)"
+                f"({x:+.1f}, {y:+.1f}) m: "
+                f"best tested angle {best_angle:.0f} deg, "
+                f"validated swish rate {optimized_rate:.1%}, "
+                f"fixed-50 rate {fixed_label}",
+                flush=True,
             )
 
-    return x_positions, y_positions, clean_rates
+    return (
+        X_POSITIONS, Y_POSITIONS,
+        fixed_rates, optimized_rates, selected_angles,
+    )
 
 
-def plot_heatmap(
+def cell_edges(centers: Array) -> Array:
+    """
+    Calculate nonuniform pcolormesh cell boundaries from sample centers.
+
+    Parameters
+    ----------
+    centers : Array
+        Sorted, increasing coordinate locations.
+
+    Returns
+    -------
+    Array
+        Cell boundaries, one more than the number of centers.
+    """
+    midpoints = 0.5 * (centers[:-1] + centers[1:])
+    return np.concatenate((
+        [centers[0] - (midpoints[0] - centers[0])],
+        midpoints,
+        [centers[-1] + (centers[-1] - midpoints[-1])],
+    ))
+
+
+def plot_grid(
     x_positions: Array,
     y_positions: Array,
-    clean_rates: Array,
-    n_shots: int,
+    values: Array,
+    title: str,
+    filename: str,
+    colorbar_label: str,
+    vmin: float,
+    vmax: float,
+    cmap: str = "viridis",
 ) -> None:
-    """Save a color-coded half-court plot of clean-swish probabilities."""
-    dx = float(x_positions[1] - x_positions[0])
-    dy = float(y_positions[1] - y_positions[0])
-    x_edges = np.concatenate((
-        x_positions - dx / 2.0,
-        [x_positions[-1] + dx / 2.0],
-    ))
-    y_edges = np.concatenate((
-        y_positions - dy / 2.0,
-        [y_positions[-1] + dy / 2.0],
-    ))
+    """
+    Plot simulation values as colored rectangles on an NBA half-court.
 
+    Parameters
+    ----------
+    x_positions : Array
+        Sampled horizontal coordinates in meters.
+    y_positions : Array
+        Sampled longitudinal coordinates in meters.
+    values : Array
+        Two-dimensional results corresponding to sampled coordinates.
+    title : str
+        Figure title.
+    filename : str
+        Relative destination filename.
+    colorbar_label : str
+        Units and meaning of the color scale.
+    vmin : float
+        Lower color-scale bound.
+    vmax : float
+        Upper color-scale bound.
+    cmap : str
+        Matplotlib colormap name.
+
+    Returns
+    -------
+    None
+        Writes the figure and closes it.
+    """
     fig, ax = plt.subplots(figsize=(9, 10))
-    colors = ax.pcolormesh(
-        x_edges,
-        y_edges,
-        np.ma.masked_invalid(clean_rates),
-        cmap="viridis",
-        vmin=0.0,
-        vmax=max(0.4, float(np.nanmax(clean_rates)) * 1.05),
-        shading="flat",
-        alpha=0.88,
-        zorder=0,
-    )
     plot_half_court(ax)
-    ax.set_title(
-        f"Simulated Clean-Swish Rate by Court Position\n"
-        f"{n_shots} shots per location, 50° elevation, no spin"
+    mesh = ax.pcolormesh(
+        cell_edges(x_positions),
+        cell_edges(y_positions),
+        np.ma.masked_invalid(values),
+        cmap=cmap,
+        vmin=vmin,
+        vmax=vmax,
+        shading="flat",
+        alpha=0.74,
+        zorder=1,
     )
+    ax.set_title(title)
     ax.set_xlim(-8.0, 8.0)
     ax.set_ylim(-13.0, 2.2)
-
-    colorbar = fig.colorbar(colors, ax=ax, shrink=0.75, pad=0.03)
-    colorbar.set_label("Estimated clean-swish probability")
+    fig.colorbar(
+        mesh, ax=ax, shrink=0.75, pad=0.03,
+        label=colorbar_label,
+    )
     fig.tight_layout()
-
-    Path("figures").mkdir(parents=True, exist_ok=True)
-    destination = Path("figures/shooting_probability_heatmap.png")
+    destination = Path(filename)
+    destination.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(destination, dpi=200)
     plt.close(fig)
     print(f"Saved figure: {destination}")
 
 
 def main() -> None:
-    """Run detector checks, simulations, and court heat-map plotting."""
+    """Validate the detector, compare court locations, and save figures."""
     validate_shot_detection()
-    n_shots = 300
-    x_positions, y_positions, rates = calculate_heatmap(n_shots)
-    valid = np.isfinite(rates)
+
+    # For a quicker smoke test, reduce to 3 and 10 temporarily.
+    search_shots = 12
+    validation_shots = 40
+
+    x, y, fixed_rates, optimized_rates, angles = calculate_maps(
+        search_shots=search_shots,
+        validation_shots=validation_shots,
+    )
+    valid = np.isfinite(optimized_rates)
     if not np.any(valid):
-        raise RuntimeError("No heat-map locations were simulated successfully.")
+        raise RuntimeError("No valid shooting positions were found.")
 
     print("\nHeat-map summary:")
-    print(f"Locations calculated: {np.count_nonzero(valid)}/{rates.size}")
-    print(f"Simulations per location: {n_shots}")
-    print(f"Lowest clean-swish rate: {np.nanmin(rates):.1%}")
-    print(f"Highest clean-swish rate: {np.nanmax(rates):.1%}")
-    plot_heatmap(x_positions, y_positions, rates, n_shots)
+    print(f"Successful locations: {np.count_nonzero(valid)}/{valid.size}")
+    print(f"Optimized-rate range: {np.nanmin(optimized_rates):.1%} "
+          f"to {np.nanmax(optimized_rates):.1%}")
 
-    # Preserve the numerical data used to generate the figure.
-    x_grid, y_grid = np.meshgrid(x_positions, y_positions)
+    plot_grid(
+        x, y, fixed_rates,
+        "Clean-Swish Rate: Fixed 50-Degree Launch",
+        "figures/shooting_probability_fixed50.png",
+        "Estimated clean-swish probability",
+        0.0, 1.0,
+    )
+    plot_grid(
+        x, y, optimized_rates,
+        "Clean-Swish Rate: Selected Launch Angle",
+        "figures/shooting_probability_heatmap.png",
+        "Estimated clean-swish probability",
+        0.0, 1.0,
+    )
+    plot_grid(
+        x, y, angles,
+        "Best Tested Launch Angle by Court Location",
+        "figures/shooting_launch_angle_heatmap.png",
+        "Selected release angle (degrees)",
+        float(ANGLE_CANDIDATES[0]),
+        float(ANGLE_CANDIDATES[-1]),
+        cmap="plasma",
+    )
+
+    # Save a reusable table for the final report.
+    x_grid, y_grid = np.meshgrid(x, y)
     table = np.column_stack((
-        x_grid.ravel(),
-        y_grid.ravel(),
-        rates.ravel(),
-        np.full(rates.size, n_shots),
+        x_grid.ravel(), y_grid.ravel(),
+        fixed_rates.ravel(), optimized_rates.ravel(),
+        angles.ravel(),
     ))
     destination = Path("figures/shooting_probability_grid.csv")
     np.savetxt(
-        destination, table, delimiter=",",
-        header="x_m,y_m,clean_swish_rate,n_shots",
-        comments="", fmt=["%.3f", "%.3f", "%.5f", "%d"],
+        destination,
+        table,
+        delimiter=",",
+        header="x_m,y_m,fixed50_rate,selected_angle_rate,angle_deg",
+        comments="",
+        fmt=["%.3f", "%.3f", "%.5f", "%.5f", "%.1f"],
     )
+
     print(f"Saved data: {destination}")
 
 

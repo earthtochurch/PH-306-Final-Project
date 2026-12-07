@@ -135,8 +135,9 @@ def optimize_launch_speed(
             np.dot(state[:2] - hoop[:2], direction)
         )
 
-    # Search interval for our current shot conditions
-    lower = 0.8 * ideal_speed
+    # The gravity-only solution provides a useful lower bound
+    # when optimizing a shot with drag and no spin.
+    lower = ideal_speed
     upper = 1.5 * ideal_speed
 
     if horizontal_error(lower) * horizontal_error(upper) > 0:
