@@ -4,7 +4,9 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.integrate import solve_ivp  # type: ignore[import-untyped]
+from scipy.integrate import (  # type: ignore[import-untyped, unused-ignore]
+    solve_ivp,
+)
 
 from physics import DRAG_COEFFICIENT, GRAVITY, equations
 from optimization import (

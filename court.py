@@ -1,17 +1,17 @@
 """NBA basketball court geometry and shooting locations."""
+# mypy: disable-error-code="import-untyped"
 
 from pathlib import Path
 
+from typing import TypeAlias
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from numpy.typing import NDArray
-from mpl_toolkits.mplot3d import Axes3D  # type: ignore[import-untyped]
-from mpl_toolkits.mplot3d.art3d import (  # type: ignore[import-untyped]
-    Poly3DCollection,
-)
+from mpl_toolkits.mplot3d import Axes3D
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-Array = NDArray[np.float64]
+Array: TypeAlias = NDArray[np.float64]
 
 # Convert feet to meters
 FT_TO_M = 0.3048

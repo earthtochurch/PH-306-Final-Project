@@ -4,7 +4,9 @@ from dataclasses import dataclass
 import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
-from scipy.integrate import solve_ivp
+from scipy.integrate import (  # type: ignore[import-untyped, unused-ignore]
+    solve_ivp,
+)
 
 from court import HOOP_POSITION, release_position
 from optimization import optimize_launch_speed

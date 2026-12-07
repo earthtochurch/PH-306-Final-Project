@@ -1,6 +1,7 @@
 """Physics engine for three-dimensional basketball trajectories."""
 
 import numpy as np
+from typing import TypeAlias
 from numpy.typing import NDArray
 
 # Physical constants (SI units)
@@ -16,7 +17,7 @@ MAGNUS_LIFT_SLOPE = 0.5
 # Basketball cross-sectional area
 BALL_AREA = np.pi * BALL_RADIUS**2
 
-Array = NDArray[np.float64]
+Array: TypeAlias = NDArray[np.float64]
 
 
 def equations(

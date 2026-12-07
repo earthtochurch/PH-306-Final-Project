@@ -1,12 +1,18 @@
 """Numerical optimization of basketball shooting conditions."""
 
 import numpy as np
+from typing import TypeAlias
 from numpy.typing import NDArray
-from scipy.integrate import solve_ivp  # type: ignore[import-untyped]
-from scipy.optimize import root, root_scalar  # type: ignore[import-untyped]
+from scipy.integrate import (  # type: ignore[import-untyped, unused-ignore]
+    solve_ivp,
+)
+from scipy.optimize import (  # type: ignore[import-untyped, unused-ignore]
+    root,
+    root_scalar,
+)
 from physics import DRAG_COEFFICIENT, equations
 
-Array = NDArray[np.float64]
+Array: TypeAlias = NDArray[np.float64]
 
 
 def rim_crossing(
@@ -86,7 +92,6 @@ def rim_crossing(
         rtol=1e-9,
         atol=1e-11,
     )
-
 
     if not solution.success or len(solution.t_events[0]) == 0:
         raise RuntimeError("Ball did not descend through hoop height.")
