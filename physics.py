@@ -45,7 +45,7 @@ def equations(
     Array
         Derivatives [vx, vy, vz, ax, ay, az].
     """
-    
+
     velocity = state[3:6]
 
     # Acceleration from gravity

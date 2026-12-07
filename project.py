@@ -4,7 +4,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.integrate import solve_ivp
+from scipy.integrate import solve_ivp  # type: ignore[import-untyped]
 
 from physics import DRAG_COEFFICIENT, GRAVITY, equations
 from optimization import (
@@ -22,10 +22,11 @@ from court import (
 )
 from shot_detection import evaluate_shot
 
+
 def main() -> None:
     """Calculate, validate, and plot a basketball trajectory."""
 
-     # NBA basketball hoop geometry
+    # NBA basketball hoop geometry
     hoop = HOOP_POSITION.copy()
     rim_radius = RIM_RADIUS
 
@@ -151,7 +152,7 @@ def main() -> None:
 
     assert error < 1e-6
 
-     # Calculate the ball's position with drag
+    # Calculate the ball's position with drag
     drag_position = drag_solution.sol(flight_time)[:3]
 
     # Compare the gravity-only and drag trajectories
@@ -168,7 +169,7 @@ def main() -> None:
     print(f"Total position difference: {difference:.4f} m")
     print(f"Vertical difference: {vertical_difference:.4f} m")
 
- # Optimize the release speed while keeping the angle fixed
+    # Optimize the release speed while keeping the angle fixed
     optimized_speed = optimize_launch_speed(
         release,
         hoop,
@@ -243,7 +244,7 @@ def main() -> None:
         label="Gravity + drag",
     )
 
-     # Plot the optimized trajectory with aerodynamic drag
+    # Plot the optimized trajectory with aerodynamic drag
     ax.plot(
         optimized_solution.y[0],
         optimized_solution.y[1],
@@ -323,7 +324,7 @@ def main() -> None:
     # Sidespin rotates about the vertical axis
     sidespin = 2.0 * np.pi * spin_rate * up
 
-     # Simulate the optimized shot with backspin
+    # Simulate the optimized shot with backspin
     backspin_solution = solve_ivp(
         equations,
         (0.0, float(times[-1])),
@@ -355,7 +356,7 @@ def main() -> None:
     ):
         raise RuntimeError("Spin simulation failed.")
 
-     # Compare spin trajectories at the no-spin hoop time
+    # Compare spin trajectories at the no-spin hoop time
     backspin_position = backspin_solution.sol(optimized_time)[:3]
     sidespin_position = sidespin_solution.sol(optimized_time)[:3]
 
@@ -389,7 +390,7 @@ def main() -> None:
         f"{sidespin_lateral_change:.4f} m"
     )
 
- # Create a new figure for spin comparison
+    # Create a new figure for spin comparison
     fig_spin = plt.figure(figsize=(10, 7))
     ax_spin = fig_spin.add_subplot(111, projection="3d")
 
@@ -460,7 +461,7 @@ def main() -> None:
 
     print("Saved figure: figures/trajectory_spin_comparison.png")
 
- # Optimize a shot with backspin
+    # Optimize a shot with backspin
     backspin_speed = optimize_launch_speed(
         release,
         hoop,

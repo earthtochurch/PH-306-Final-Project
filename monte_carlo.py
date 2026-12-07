@@ -13,6 +13,7 @@ from shot_detection import evaluate_shot
 
 Array = NDArray[np.float64]
 
+
 @dataclass(frozen=True)
 class MonteCarloResult:
     """Record sampled release conditions and their shot classifications."""
@@ -87,8 +88,10 @@ def run_monte_carlo(
     )
     aims = rng.normal(0.0, aim_sigma_degrees, n_shots)
 
-    if np.any(speeds <= 0.0) or np.any((elevations <= 0.0) | (elevations >= 90.0)):
-        raise ValueError("A sampled release speed or elevation angle is invalid.")
+    if np.any(speeds <= 0.0) or np.any(
+            (elevations <= 0.0) | (elevations >= 90.0)):
+        raise ValueError(
+            "A sampled release speed or elevation angle is invalid.")
 
     statuses = np.empty(n_shots, dtype="U32")
 
@@ -179,7 +182,8 @@ def plot_monte_carlo(
     ax_scatter.legend(fontsize=8)
     ax_scatter.grid(alpha=0.2)
 
-    counts = [int(np.count_nonzero(result.statuses == status)) for status in styles]
+    counts = [int(np.count_nonzero(result.statuses == status))
+              for status in styles]
     colors = [style[0] for style in styles.values()]
     names = ["Swish", "Rim contact", "Miss", "No crossing"]
     ax_bar.bar(names, counts, color=colors)
@@ -224,9 +228,13 @@ if __name__ == "__main__":
 
     n = len(results.statuses)
     makes = int(np.count_nonzero(results.statuses == "CLEAN SWISH"))
-    contacts = int(np.count_nonzero(results.statuses == "POSSIBLE RIM CONTACT"))
+    contacts = int(
+        np.count_nonzero(
+            results.statuses == "POSSIBLE RIM CONTACT"))
     misses = int(np.count_nonzero(results.statuses == "MISS"))
-    no_crossings = int(np.count_nonzero(results.statuses == "NO DESCENDING CROSSING"))
+    no_crossings = int(
+        np.count_nonzero(
+            results.statuses == "NO DESCENDING CROSSING"))
     clean_rate = makes / n
 
     print("\nMonte Carlo shooting analysis:")

@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
 
+
 def main() -> None:
     """Simulate matched release errors for no-spin and backspin shots."""
     # The comparison uses an 8-meter, above-the-break three-pointer.

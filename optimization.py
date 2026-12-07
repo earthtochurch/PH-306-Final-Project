@@ -2,9 +2,8 @@
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.integrate import solve_ivp
-from scipy.optimize import root, root_scalar
-
+from scipy.integrate import solve_ivp  # type: ignore[import-untyped]
+from scipy.optimize import root, root_scalar  # type: ignore[import-untyped]
 from physics import DRAG_COEFFICIENT, equations
 
 Array = NDArray[np.float64]
@@ -70,12 +69,14 @@ def rim_crossing(
     def derivatives(t: float, state: Array) -> Array:
         return equations(t, state, DRAG_COEFFICIENT, spin)
 
-    # Detect descending crossing of the rim-height plane
+    # Detect when the basketball crosses hoop height
     def hoop_event(t: float, state: Array) -> float:
         return float(state[2] - hoop[2])
 
-    hoop_event.terminal = True
-    hoop_event.direction = -1.0
+    # These attributes MUST be outside hoop_event()
+    # but inside rim_crossing().
+    hoop_event.terminal = True  # type: ignore[attr-defined]
+    hoop_event.direction = -1.0  # type: ignore[attr-defined]
 
     solution = solve_ivp(
         derivatives,
@@ -85,6 +86,7 @@ def rim_crossing(
         rtol=1e-9,
         atol=1e-11,
     )
+
 
     if not solution.success or len(solution.t_events[0]) == 0:
         raise RuntimeError("Ball did not descend through hoop height.")
@@ -135,13 +137,18 @@ def optimize_launch_speed(
             np.dot(state[:2] - hoop[:2], direction)
         )
 
-    # The gravity-only solution provides a useful lower bound
-    # when optimizing a shot with drag and no spin.
+    # Use the gravity-only speed as the lower bound.
+    # With drag and no spin, the required speed is higher.
     lower = ideal_speed
     upper = 1.5 * ideal_speed
 
-    if horizontal_error(lower) * horizontal_error(upper) > 0:
-        raise ValueError("Launch-speed bracket does not contain a root.")
+    lower_error = horizontal_error(lower)
+    upper_error = horizontal_error(upper)
+
+    if lower_error * upper_error > 0.0:
+        raise ValueError(
+            "Launch-speed bracket does not contain a root."
+        )
 
     result = root_scalar(
         horizontal_error,

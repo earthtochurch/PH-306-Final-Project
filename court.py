@@ -6,8 +6,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from numpy.typing import NDArray
-from mpl_toolkits.mplot3d import Axes3D
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from mpl_toolkits.mplot3d import Axes3D  # type: ignore[import-untyped]
+from mpl_toolkits.mplot3d.art3d import (  # type: ignore[import-untyped]
+    Poly3DCollection,
+)
 
 Array = NDArray[np.float64]
 
@@ -225,6 +227,7 @@ def plot_half_court(ax: Axes) -> None:
     ax.set_title("NBA Half-Court Geometry")
     ax.grid(alpha=0.2)
 
+
 def plot_court_3d(ax: Axes3D) -> None:
     """
     Draw an NBA half-court in three-dimensional space.
@@ -364,7 +367,6 @@ def plot_court_3d(ax: Axes3D) -> None:
     ax.view_init(elev=25, azim=-65)
 
 
-
 if __name__ == "__main__":
     # Use our existing example shooting position
     release = release_position(-3.0, -6.0, 2.10)
@@ -376,17 +378,17 @@ if __name__ == "__main__":
 
     # Test additional shooting positions
     print("\nAdditional shooting position tests:")
-    
+
     # Free throw
     free_throw = release_position(0.0, -4.191)
     print(f"Free throw distance: {shot_distance(free_throw):.3f} m")
     print(f"Free throw is a three-pointer: {is_three_pointer(free_throw)}")
-    
+
     # Above-the-break three-pointer
     top_three = release_position(0.0, -8.0)
     print(f"\nTop three distance: {shot_distance(top_three):.3f} m")
     print(f"Top three is a three-pointer: {is_three_pointer(top_three)}")
-    
+
     # Corner three-pointer
     corner_three = release_position(7.0, -2.0)
     print(f"\nCorner three distance: {shot_distance(corner_three):.3f} m")
@@ -406,7 +408,7 @@ if __name__ == "__main__":
         zorder=5,
     )
 
-     # Plot additional shooting positions
+    # Plot additional shooting positions
     ax.scatter(
         free_throw[0],
         free_throw[1],
@@ -443,5 +445,3 @@ if __name__ == "__main__":
     plt.close(fig)
 
     print("Saved figure: figures/nba_half_court.png")
-
-    

@@ -5,7 +5,10 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.optimize import brentq, minimize_scalar
+from scipy.optimize import (  # type: ignore[import-untyped]
+    brentq,
+    minimize_scalar,
+)
 
 from court import RIM_RADIUS
 from physics import BALL_RADIUS
