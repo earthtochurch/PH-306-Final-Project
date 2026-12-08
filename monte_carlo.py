@@ -142,7 +142,23 @@ def run_monte_carlo(
 
 
 def gravity_only_speed(release: Array, hoop: Array, angle: float) -> float:
-    """Calculate a reference gravity-only launch speed at fixed elevation."""
+    """
+    Calculate the launch speed required for a gravity-only shot.
+
+    Parameters
+    ----------
+    release : Array
+        Initial basketball position in meters (x, y, z).
+    hoop : Array
+        Hoop center position in meters (x, y, z).
+    angle : float
+        Basketball launch elevation angle.
+
+    Returns
+    -------
+    float
+        Required initial launch speed in meters per second.
+    """
     distance = float(np.linalg.norm(hoop[:2] - release[:2]))
     rise = float(hoop[2] - release[2])
     denominator = 2.0 * np.cos(angle) ** 2 * (
@@ -158,7 +174,18 @@ def plot_monte_carlo(
     base_speed: float,
     base_angle: float,
 ) -> None:
-    """Save a plot of shot outcomes and sampled release errors."""
+    """
+    Plot the results of a basketball Monte Carlo simulation.
+
+    Parameters
+    ----------
+    result : object
+        Simulation results containing the shooting outcomes.
+    base_speed : float
+        Baseline launch speed in meters per second.
+    base_angle : float
+        Baseline launch elevation angle.
+    """
     styles = {
         "CLEAN SWISH": ("forestgreen", "o", "Clean swish"),
         "POSSIBLE RIM CONTACT": ("darkorange", "x", "Possible rim contact"),
