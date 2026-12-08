@@ -1,15 +1,14 @@
 """Detect clean basketball shots using ball and rim geometry."""
 
+# mypy: disable-error-code="import-untyped"
+
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.optimize import (  # type: ignore[import-untyped]
-    brentq,
-    minimize_scalar,
-)
+from scipy.optimize import brentq, minimize_scalar
 
 from court import RIM_RADIUS
 from physics import BALL_RADIUS
