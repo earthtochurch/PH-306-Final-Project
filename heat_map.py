@@ -5,12 +5,13 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from numpy.typing import NDArray
+from typing import TypeAlias
 
 from court import HOOP_POSITION, plot_half_court, release_position
 from monte_carlo import gravity_only_speed, run_monte_carlo
 from optimization import optimize_launch_speed
 
-Array = NDArray[np.float64]
+Array: TypeAlias = NDArray[np.float64]
 
 RELEASE_HEIGHT = 2.10  # meters
 SPEED_SIGMA = 0.08  # m/s

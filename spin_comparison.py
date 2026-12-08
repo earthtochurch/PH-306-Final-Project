@@ -1,6 +1,7 @@
 """Compare basketball clean-swish rates with and without backspin."""
 
 from pathlib import Path
+from typing import TypeAlias
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -10,7 +11,7 @@ from monte_carlo import MonteCarloResult, gravity_only_speed, run_monte_carlo
 from optimization import optimize_launch_speed
 from numpy.typing import NDArray
 
-Array = NDArray[np.float64]
+Array: TypeAlias = NDArray[np.float64]
 
 
 def main() -> None:

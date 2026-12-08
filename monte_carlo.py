@@ -1,5 +1,6 @@
 from pathlib import Path
 from dataclasses import dataclass
+from typing import TypeAlias
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -13,7 +14,7 @@ from optimization import optimize_launch_speed
 from physics import BALL_RADIUS, DRAG_COEFFICIENT, GRAVITY, equations
 from shot_detection import evaluate_shot
 
-Array = NDArray[np.float64]
+Array: TypeAlias = NDArray[np.float64]
 
 
 @dataclass(frozen=True)
